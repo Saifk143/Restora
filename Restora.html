@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RESTORA - POS System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/phosphor-icons/1.4.2/css/phosphor.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .main-view { display: none; }
+        .main-view.active { display: block; }
+        #pos-view.active { display: flex; } /* Specific override for the POS flex container */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #888; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #555; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.3s ease-in-out forwards; }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <!-- Main Application View -->
+    <div id="main-app-view">
+        <div class="flex h-screen bg-gray-200">
+            <!-- Sidebar Navigation -->
+            <aside class="w-20 bg-gray-900 text-white flex flex-col items-center py-4">
+                <div class="text-xl font-bold mb-8 tracking-tighter">RESTORA</div>
+                <nav class="flex flex-col items-center gap-6">
+                    <button data-view="pos" class="main-nav-link p-3 rounded-lg bg-indigo-600 text-white"><i class="ph-table-fill text-2xl"></i></button>
+                    <button data-view="kds" class="main-nav-link p-3 rounded-lg hover:bg-gray-700"><i class="ph-fire-fill text-2xl"></i></button>
+                    <button data-view="admin" class="main-nav-link p-3 rounded-lg hover:bg-gray-700"><i class="ph-user-gear-fill text-2xl"></i></button>
+                </nav>
+            </aside>
+
+            <!-- Main Content Area -->
+            <main class="flex-1 flex flex-col">
+                <!-- POS View -->
+                <div id="pos-view" class="main-view active flex-1">
+                    <div class="w-3/5 p-6 flex flex-col">
+                        <h2 class="text-2xl font-bold mb-4">Tables</h2>
+                        <div id="tables-grid" class="grid grid-cols-3 lg:grid-cols-5 gap-4 flex-grow"></div>
+                    </div>
+                    <div class="w-2/5 bg-white shadow-lg p-6 flex flex-col">
+                        <div id="order-details-placeholder" class="flex-grow flex items-center justify-center text-gray-400">
+                            <div><i class="ph-cursor-text text-5xl"></i><p class="mt-2">Select a table to view order</p></div>
+                        </div>
+                        <div id="order-details" class="hidden flex-grow flex flex-col">
+                            <div class="flex justify-between items-center border-b pb-3 mb-3">
+                                <h3 class="text-xl font-bold">Table <span id="current-table-number"></span></h3>
+                                <span id="current-table-status" class="text-sm font-semibold px-2 py-1 rounded-full"></span>
+                            </div>
+                            <div id="order-items-list" class="flex-grow overflow-y-auto custom-scrollbar pr-2"></div>
+                            <div class="border-t pt-4 mt-4">
+                                <div class="flex justify-between mb-2"><span class="text-gray-600">Subtotal</span><span id="order-subtotal" class="font-semibold">$0.00</span></div>
+                                <div class="flex justify-between mb-2"><span class="text-gray-600">Tax (15%)</span><span id="order-tax" class="font-semibold">$0.00</span></div>
+                                <div class="flex justify-between text-xl font-bold mb-4"><span>Total</span><span id="order-total">$0.00</span></div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <button id="add-items-btn" class="bg-blue-500 text-white font-semibold py-3 rounded-lg hover:bg-blue-600 col-span-2">Add Items</button>
+                                    <button id="place-order-btn" class="bg-green-500 text-white font-semibold py-3 rounded-lg hover:bg-green-600 disabled:opacity-50" disabled>Place Order</button>
+                                    <button id="print-kot-btn" class="bg-gray-700 text-white font-semibold py-3 rounded-lg hover:bg-gray-800 disabled:opacity-50" disabled>Print KOT</button>
+                                    <button id="print-bill-btn" class="bg-gray-500 text-white font-semibold py-3 rounded-lg hover:bg-gray-600 disabled:opacity-50 col-span-2" disabled>Print Bill</button>
+                                    <button id="settle-bill-btn" class="bg-indigo-600 text-white font-semibold py-3 rounded-lg hover:bg-indigo-700 disabled:opacity-50 col-span-2" disabled>Settle Bill</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kitchen Display System (KDS) View -->
+                <div id="kds-view" class="main-view flex-1 p-6 overflow-y-auto custom-scrollbar">
+                    <h2 class="text-2xl font-bold mb-4">Kitchen Orders</h2>
+                    <div id="kds-orders-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+                </div>
+
+                <!-- Admin View -->
+                <div id="admin-view" class="main-view flex-1 p-6 overflow-y-auto custom-scrollbar">
+                    <h2 class="text-2xl font-bold mb-6">Admin Dashboard</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-gray-500">Total Revenue</h3><p id="admin-stats-revenue" class="text-3xl font-bold mt-2">$0.00</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-gray-500">Total Orders</h3><p id="admin-stats-orders" class="text-3xl font-bold mt-2">0</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-gray-500">Items Sold</h3><p id="admin-stats-items-sold" class="text-3xl font-bold mt-2">0</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow"><h3 class="text-gray-500">Avg. Order Value</h3><p id="admin-stats-avg-order" class="text-3xl font-bold mt-2">$0.00</p></div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow">
+                            <div class="flex justify-between items-center mb-4"><h3 class="font-bold text-lg">Update Menu</h3><button id="admin-add-item-btn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700">+ Add Item</button></div>
+                            <div id="admin-menu-list" class="max-h-96 overflow-y-auto custom-scrollbar"></div>
+                        </div>
+                         <div class="lg:col-span-1 bg-white p-6 rounded-lg shadow">
+                            <h3 class="font-bold text-lg mb-4">Inventory</h3>
+                            <div id="admin-inventory-list" class="max-h-96 overflow-y-auto custom-scrollbar"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow mt-6">
+                        <h3 class="font-bold text-lg mb-4">Transaction History</h3>
+                        <div id="admin-transactions-list" class="max-h-96 overflow-y-auto custom-scrollbar"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="menu-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50"><div class="bg-white rounded-lg shadow-xl w-full max-w-4xl h-5/6 flex flex-col"><div class="p-6 border-b flex justify-between items-center"><h2 class="text-2xl font-bold">Add Items to Order</h2><button id="close-menu-modal-btn" class="text-2xl">&times;</button></div><div class="p-4"><input type="text" id="menu-search-input" placeholder="Search for items..." class="w-full p-2 border rounded-md mb-2"><div id="menu-category-filters" class="flex flex-wrap gap-2"></div></div><div class="p-6 flex-grow overflow-y-auto custom-scrollbar"><div id="menu-modal-items" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div></div></div></div>
+    <div id="admin-menu-item-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50"><div class="bg-white p-8 rounded-lg shadow-xl w-full max-w-md"><h2 id="admin-modal-title" class="text-2xl font-bold mb-6">Add Item</h2><form id="admin-menu-item-form"><input type="hidden" id="admin-item-id"><div class="mb-4"><label class="block text-sm font-medium">Name</label><input type="text" id="admin-item-name" class="mt-1 block w-full border p-2 rounded-md" required></div><div class="mb-4"><label class="block text-sm font-medium">Category</label><input type="text" id="admin-item-category" class="mt-1 block w-full border p-2 rounded-md" required></div><div class="mb-4"><label class="block text-sm font-medium">Price</label><input type="number" id="admin-item-price" step="0.01" class="mt-1 block w-full border p-2 rounded-md" required></div><div class="mb-4"><label class="block text-sm font-medium">Initial Stock</label><input type="number" id="admin-item-stock" step="1" class="mt-1 block w-full border p-2 rounded-md" required></div><div class="flex justify-end gap-3"><button type="button" id="admin-cancel-item-btn" class="bg-gray-200 py-2 px-4 rounded-lg">Cancel</button><button type="submit" class="bg-indigo-600 text-white py-2 px-4 rounded-lg">Save</button></div></form></div></div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- DATA STORE ---
+        let menu = []; // Menu starts empty
+        let tables = Array.from({ length: 5 }, (_, i) => ({ id: i + 1, status: 'available', order: [] }));
+        let kitchenOrders = [];
+        let completedOrders = [];
+        let currentTableId = null;
+        const TAX_RATE = 0.15;
+
+        // --- DOM ELEMENTS ---
+        const mainViews = document.querySelectorAll('.main-view');
+        const mainNavLinks = document.querySelectorAll('.main-nav-link');
+        const tablesGrid = document.getElementById('tables-grid');
+        const orderDetails = document.getElementById('order-details');
+        const orderDetailsPlaceholder = document.getElementById('order-details-placeholder');
+        const orderItemsList = document.getElementById('order-items-list');
+        const printKotBtn = document.getElementById('print-kot-btn');
+        const adminMenuItemModal = document.getElementById('admin-menu-item-modal');
+        const adminMenuItemForm = document.getElementById('admin-menu-item-form');
+        const menuModal = document.getElementById('menu-modal');
+        
+        // --- CORE APP LOGIC ---
+        const switchView = (viewName) => {
+            mainViews.forEach(v => v.classList.remove('active'));
+            document.getElementById(${viewName}-view).classList.add('active');
+            mainNavLinks.forEach(l => {
+                l.classList.remove('bg-indigo-600', 'text-white');
+                if (l.dataset.view === viewName) l.classList.add('bg-indigo-600', 'text-white');
+            });
+        };
+
+        // --- RENDER FUNCTIONS ---
+        const renderTables = () => {
+            tablesGrid.innerHTML = tables.map(table => {
+                const statusClasses = {
+                    available: 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200',
+                    occupied: 'bg-yellow-100 text-yellow-800 border-yellow-300 hover:bg-yellow-200',
+                    billing: 'bg-red-100 text-red-800 border-red-300 hover:bg-red-200',
+                };
+                return `<div data-id="${table.id}" class="table-btn border-2 rounded-lg flex flex-col items-center justify-center cursor-pointer transition-colors ${statusClasses[table.status]} ${currentTableId === table.id ? '!bg-indigo-500 !text-white' : ''}">
+                            <span class="font-bold text-2xl">${table.id}</span>
+                            <span class="text-xs">${table.status}</span>
+                        </div>`;
+            }).join('');
+        };
+
+        const renderOrderDetails = (tableId) => {
+            currentTableId = tableId;
+            const table = tables.find(t => t.id === tableId);
+            if (!table) return;
+
+            orderDetailsPlaceholder.classList.add('hidden');
+            orderDetails.classList.remove('hidden');
+            orderDetails.classList.add('flex');
+
+            document.getElementById('current-table-number').textContent = table.id;
+            const statusEl = document.getElementById('current-table-status');
+            statusEl.textContent = table.status;
+            const statusClasses = { available: 'bg-green-200 text-green-800', occupied: 'bg-yellow-200 text-yellow-800', billing: 'bg-red-200 text-red-800' };
+            statusEl.className = text-sm font-semibold px-2 py-1 rounded-full ${statusClasses[table.status]};
+            
+            orderItemsList.innerHTML = '';
+            let subtotal = 0;
+
+            if (table.order.length > 0) {
+                table.order.forEach(item => {
+                    const itemTotal = item.price * item.quantity;
+                    subtotal += itemTotal;
+                    orderItemsList.innerHTML += `
+                        <div class="flex justify-between items-center py-2">
+                            <div class="flex-grow">
+                                <p class="font-semibold">${item.name} ${item.status === 'new' ? '<span class="text-xs text-blue-500">(new)</span>' : ''}</p>
+                                <p class="text-sm text-gray-500">$${item.price.toFixed(2)}</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button data-item-id="${item.id}" data-change="-1" class="quantity-change-btn bg-gray-200 rounded-full w-6 h-6 flex items-center justify-center ${item.status !== 'new' ? 'hidden' : ''}">-</button>
+                                <span class="font-semibold w-5 text-center">${item.quantity}</span>
+                                <button data-item-id="${item.id}" data-change="1" class="quantity-change-btn bg-gray-200 rounded-full w-6 h-6 flex items-center justify-center ${item.status !== 'new' ? 'hidden' : ''}">+</button>
+                            </div>
+                            <div class="font-bold w-16 text-right">$${itemTotal.toFixed(2)}</div>
+                        </div>`;
+                });
+            } else {
+                orderItemsList.innerHTML = '<p class="text-gray-400 text-center mt-8">No items in order.</p>';
+            }
+
+            const tax = subtotal * TAX_RATE;
+            const total = subtotal + tax;
+            document.getElementById('order-subtotal').textContent = $${subtotal.toFixed(2)};
+            document.getElementById('order-tax').textContent = $${tax.toFixed(2)};
+            document.getElementById('order-total').textContent = $${total.toFixed(2)};
+
+            updateActionButtons(table);
+            renderTables();
+        };
+
+        const renderKDS = () => {
+            const kdsGrid = document.getElementById('kds-orders-grid');
+            kdsGrid.innerHTML = kitchenOrders.map(kot => `
+                <div class="bg-white p-4 rounded-lg shadow fade-in">
+                    <div class="flex justify-between items-center border-b pb-2 mb-2">
+                        <h4 class="font-bold text-lg">Table ${kot.tableId}</h4>
+                        <span class="text-sm text-gray-500">${new Date(kot.timestamp).toLocaleTimeString()}</span>
+                    </div>
+                    <ul class="mb-4">${kot.items.map(i => <li class="font-semibold">${i.quantity}x ${i.name}</li>).join('')}</ul>
+                    <button data-id="${kot.id}" class="kds-complete-btn w-full bg-green-500 text-white font-semibold py-2 rounded-lg hover:bg-green-600">Mark as Prepared</button>
+                </div>`).join('');
+            if (kitchenOrders.length === 0) kdsGrid.innerHTML = '<p class="text-gray-500 col-span-full text-center">No active kitchen orders.</p>';
+        };
+        
+        const renderAdminView = () => {
+            const totalRevenue = completedOrders.reduce((sum, order) => sum + order.total, 0);
+            const totalOrders = completedOrders.length;
+            const itemsSold = completedOrders.flatMap(o => o.order).reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('admin-stats-revenue').textContent = $${totalRevenue.toFixed(2)};
+            document.getElementById('admin-stats-orders').textContent = totalOrders;
+            document.getElementById('admin-stats-items-sold').textContent = itemsSold;
+            document.getElementById('admin-stats-avg-order').textContent = totalOrders > 0 ? $${(totalRevenue / totalOrders).toFixed(2)} : '$0.00';
+            
+            const adminMenuList = document.getElementById('admin-menu-list');
+            if (menu.length === 0) {
+                adminMenuList.innerHTML = <p class="text-center text-gray-500 p-4">No menu items yet. Click '+ Add Item' to start.</p>;
+            } else {
+                adminMenuList.innerHTML = `<table class="w-full text-left"><thead><tr class="border-b"><th class="p-2">Name</th><th class="p-2">Price</th><th class="p-2">Stock</th><th class="p-2">Actions</th></tr></thead><tbody>${menu.map(item => <tr class="border-b"><td class="p-2">${item.name}</td><td class="p-2">$${item.price.toFixed(2)}</td><td class="p-2">${item.stock}</td><td class="p-2"><button class="admin-edit-item-btn text-blue-500 mr-2" data-id="${item.id}">Edit</button><button class="admin-delete-item-btn text-red-500" data-id="${item.id}">Delete</button></td></tr>).join('')}</tbody></table>`;
+            }
+            
+            const adminInventoryList = document.getElementById('admin-inventory-list');
+            if (menu.length === 0) {
+                adminInventoryList.innerHTML = <p class="text-center text-gray-500 p-4">Add items to the menu to manage inventory.</p>;
+            } else {
+                adminInventoryList.innerHTML = menu.map(item => <div class="flex justify-between items-center p-2 border-b"><p>${item.name}</p><div class="flex items-center gap-2"><button data-id="${item.id}" data-change="-1" class="inventory-change-btn bg-gray-200 rounded-full w-6 h-6">-</button><span class="font-semibold">${item.stock}</span><button data-id="${item.id}" data-change="1" class="inventory-change-btn bg-gray-200 rounded-full w-6 h-6">+</button></div></div>).join('');
+            }
+
+            document.getElementById('admin-transactions-list').innerHTML = completedOrders.slice().reverse().map(order => <div class="border-b p-2 flex justify-between"><span>Table ${order.tableId} - ${new Date(order.timestamp).toLocaleTimeString()}</span><span class="font-bold">$${order.total.toFixed(2)}</span></div>).join('');
+        };
+
+        const renderMenuModal = (searchTerm = '', categoryFilter = 'All') => {
+            const filteredMenu = menu.filter(item => 
+                (item.name.toLowerCase().includes(searchTerm.toLowerCase())) &&
+                (categoryFilter === 'All' || item.category === categoryFilter)
+            );
+            const menuModalItems = document.getElementById('menu-modal-items');
+            if (filteredMenu.length === 0) {
+                menuModalItems.innerHTML = <p class="text-center text-gray-500 col-span-full">No items found. Add items in the Admin panel.</p>;
+            } else {
+                menuModalItems.innerHTML = filteredMenu.map(item => `
+                    <div data-id="${item.id}" class="menu-modal-item border rounded-lg p-4 text-center cursor-pointer ${item.stock > 0 ? 'hover:bg-gray-100' : 'opacity-50 cursor-not-allowed bg-gray-100'}">
+                        <h4 class="font-semibold">${item.name}</h4>
+                        <p class="text-sm text-gray-500">${item.category}</p>
+                        <p class="font-bold mt-2">$${item.price.toFixed(2)}</p>
+                        ${item.stock === 0 ? '<p class="text-xs text-red-500 font-bold">Out of Stock</p>' : ''}
+                    </div>`).join('');
+            }
+        };
+
+        // --- ACTION HANDLERS ---
+        const selectTable = (tableId) => {
+            currentTableId = tableId;
+            renderOrderDetails(tableId);
+        };
+
+        const updateActionButtons = (table) => {
+            const hasNewItems = table.order.some(item => item.status === 'new');
+            const hasSentItems = table.order.some(item => item.status === 'sent');
+            document.getElementById('place-order-btn').disabled = !hasNewItems;
+            printKotBtn.disabled = !hasNewItems;
+            document.getElementById('print-bill-btn').disabled = !hasSentItems || table.status === 'billing' || table.status === 'available';
+            document.getElementById('settle-bill-btn').disabled = table.status !== 'billing';
+        };
+        
+        const sendOrderToKitchen = () => {
+            const table = tables.find(t => t.id === currentTableId);
+            if (!table) return;
+            const newItems = table.order.filter(item => item.status === 'new');
+            if (newItems.length > 0) {
+                newItems.forEach(newItem => {
+                    const menuItem = menu.find(m => m.id === newItem.id);
+                    if (menuItem) menuItem.stock -= newItem.quantity;
+                });
+                const kot = { id: Date.now(), tableId: table.id, items: newItems, timestamp: new Date() };
+                kitchenOrders.push(kot);
+                table.order.forEach(item => { if (item.status === 'new') item.status = 'sent'; });
+                table.status = 'occupied';
+                renderAll();
+            }
+        };
+
+        const placeOrder = () => sendOrderToKitchen();
+        const printBill = () => { if(currentTableId) { tables.find(t => t.id === currentTableId).status = 'billing'; renderOrderDetails(currentTableId); } };
+        const settleBill = () => {
+            const table = tables.find(t => t.id === currentTableId);
+            if(table && table.status === 'billing') {
+                const subtotal = table.order.reduce((sum, i) => sum + i.price * i.quantity, 0);
+                const tax = subtotal * TAX_RATE;
+                completedOrders.push({ ...table, total: subtotal + tax, timestamp: new Date() });
+                table.order = [];
+                table.status = 'available';
+                renderAll();
+            }
+        };
+        const printKOT = () => {
+            const table = tables.find(t => t.id === currentTableId);
+            const newItems = table.order.filter(item => item.status === 'new');
+            if (newItems.length === 0) return;
+            let kotContent = <style>body{font-family:monospace; margin:0.5in;} h1{text-align:center;} table{width:100%;} td{padding:4px;}</style><h1>KOT</h1><p><strong>Table: ${table.id}</strong></p><p>Time: ${new Date().toLocaleTimeString()}</p><hr><table>;
+            newItems.forEach(item => { kotContent += <tr><td><h2>${item.quantity} x</h2></td><td><h2>${item.name}</h2></td></tr>; });
+            kotContent += '</table><hr>';
+            const printWindow = window.open('', '', 'height=400,width=300');
+            printWindow.document.write(kotContent);
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
+            sendOrderToKitchen();
+        };
+        
+        // --- MASTER EVENT LISTENER ---
+        document.body.addEventListener('click', e => {
+            const target = e.target;
+
+            // Main Navigation
+            const navLink = target.closest('.main-nav-link');
+            if (navLink) {
+                switchView(navLink.dataset.view);
+                return;
+            }
+
+            // Table Selection
+            const tableBtn = target.closest('.table-btn');
+            if (tableBtn) {
+                selectTable(parseInt(tableBtn.dataset.id));
+                return;
+            }
+
+            // Add Item from Modal to Order
+            const menuItemBtn = target.closest('.menu-modal-item');
+            if (menuItemBtn) {
+                const menuItem = menu.find(m => m.id === parseInt(menuItemBtn.dataset.id));
+                if (menuItem && menuItem.stock > 0) {
+                    const table = tables.find(t => t.id === currentTableId);
+                    if (!table) {
+                        alert("Please select a table first!");
+                        return;
+                    }
+                    const existingItem = table.order.find(i => i.id === menuItem.id && i.status === 'new');
+                    if (existingItem) {
+                        existingItem.quantity++;
+                    } else {
+                        table.order.push({ ...menuItem, quantity: 1, status: 'new' });
+                    }
+                    if (table.status === 'available') table.status = 'occupied';
+                    renderOrderDetails(currentTableId);
+                }
+                return;
+            }
+            
+            // Quantity changes in order details
+            const quantityBtn = target.closest('.quantity-change-btn');
+            if (quantityBtn) {
+                const itemId = parseInt(quantityBtn.dataset.itemId);
+                const change = parseInt(quantityBtn.dataset.change);
+                const table = tables.find(t => t.id === currentTableId);
+                const item = table.order.find(i => i.id === itemId && i.status === 'new');
+                if (item) {
+                    item.quantity += change;
+                    if (item.quantity <= 0) table.order = table.order.filter(i => i.id !== itemId || i.status !== 'new');
+                    renderOrderDetails(currentTableId);
+                }
+                return;
+            }
+            
+            // KDS complete button
+            const kdsBtn = target.closest('.kds-complete-btn');
+            if (kdsBtn) {
+                kitchenOrders = kitchenOrders.filter(k => k.id !== parseInt(kdsBtn.dataset.id));
+                renderKDS();
+                return;
+            }
+
+            // Admin: Edit/Delete Menu Item
+            const editBtn = target.closest('.admin-edit-item-btn');
+            if (editBtn) {
+                const item = menu.find(i => i.id === parseInt(editBtn.dataset.id));
+                document.getElementById('admin-item-id').value = item.id;
+                document.getElementById('admin-item-name').value = item.name;
+                document.getElementById('admin-item-category').value = item.category;
+                document.getElementById('admin-item-price').value = item.price;
+                document.getElementById('admin-item-stock').value = item.stock;
+                document.getElementById('admin-modal-title').textContent = 'Edit Menu Item';
+                adminMenuItemModal.classList.remove('hidden');
+                return;
+            }
+            const deleteBtn = target.closest('.admin-delete-item-btn');
+            if (deleteBtn) {
+                const id = parseInt(deleteBtn.dataset.id);
+                if (confirm('Are you sure you want to delete this item?')) {
+                    menu = menu.filter(i => i.id !== id);
+                    renderAll();
+                }
+                return;
+            }
+
+            // Admin: Inventory Change
+            const inventoryBtn = target.closest('.inventory-change-btn');
+            if (inventoryBtn) {
+                const item = menu.find(i => i.id === parseInt(inventoryBtn.dataset.id));
+                if (item) {
+                    item.stock += parseInt(inventoryBtn.dataset.change);
+                    if (item.stock < 0) item.stock = 0;
+                    renderAdminView();
+                }
+                return;
+            }
+
+            // Handle buttons by ID
+            switch (target.id) {
+                case 'add-items-btn':
+                    renderMenuModal();
+                    menuModal.classList.remove('hidden');
+                    break;
+                case 'close-menu-modal-btn':
+                    menuModal.classList.add('hidden');
+                    break;
+                case 'place-order-btn':
+                    placeOrder();
+                    break;
+                case 'print-kot-btn':
+                    printKOT();
+                    break;
+                case 'print-bill-btn':
+                    printBill();
+                    break;
+                case 'settle-bill-btn':
+                    settleBill();
+                    break;
+                case 'admin-add-item-btn':
+                    adminMenuItemForm.reset();
+                    document.getElementById('admin-item-id').value = '';
+                    document.getElementById('admin-modal-title').textContent = 'Add New Item';
+                    adminMenuItemModal.classList.remove('hidden');
+                    break;
+                case 'admin-cancel-item-btn':
+                    adminMenuItemModal.classList.add('hidden');
+                    break;
+            }
+        });
+
+        adminMenuItemForm.addEventListener('submit', e => {
+            e.preventDefault();
+            const id = document.getElementById('admin-item-id').value;
+            const newItemData = {
+                name: document.getElementById('admin-item-name').value,
+                category: document.getElementById('admin-item-category').value,
+                price: parseFloat(document.getElementById('admin-item-price').value),
+                stock: parseInt(document.getElementById('admin-item-stock').value)
+            };
+            if (id) {
+                menu = menu.map(item => item.id === parseInt(id) ? { ...item, ...newItemData } : item);
+            } else {
+                menu.push({ id: Date.now(), ...newItemData });
+            }
+            adminMenuItemModal.classList.add('hidden');
+            renderAll();
+        });
+
+        document.getElementById('menu-search-input').addEventListener('input', (e) => renderMenuModal(e.target.value));
+        document.getElementById('menu-category-filters').addEventListener('click', e => {
+            if(e.target.tagName === 'BUTTON') {
+                document.querySelectorAll('#menu-category-filters button').forEach(b => b.classList.remove('bg-indigo-600', 'text-white'));
+                e.target.classList.add('bg-indigo-600', 'text-white');
+                renderMenuModal(document.getElementById('menu-search-input').value, e.target.dataset.category);
+            }
+        });
+        
+        // --- INITIALIZATION ---
+        const renderAll = () => {
+            renderTables();
+            renderKDS();
+            renderAdminView();
+            if(currentTableId) {
+                renderOrderDetails(currentTableId);
+            } else {
+                orderDetails.classList.add('hidden');
+                orderDetailsPlaceholder.classList.remove('hidden');
+            }
+            const categories = ['All', ...new Set(menu.map(item => item.category))];
+            document.getElementById('menu-category-filters').innerHTML = categories.map(c => <button data-category="${c}" class="px-3 py-1 text-sm rounded-full ${c === 'All' ? 'bg-indigo-600 text-white' : 'bg-gray-200'}">${c}</button>).join('');
+        };
+        
+        renderAll();
+    });
+    </script>
+</body>
+</html>
